@@ -1,0 +1,24 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T20:31:50Z origen=t6/C15_observar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15533791
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF
+
+ETQ               INDICES         MS    REDO_MB
+-------------- ---------- ---------- ----------
+SEIS_INDICES            6       2650       99.1
+CINCO_INDICES           5       3870       90.4
+UNUSABLE+RB             5       1090
+SIN_INDICES             0         90        4.4
+
+4 rows selected.
+
+== Lo que debes retener ==
+1. Cada índice acelera algunas lecturas y frena TODAS las escrituras de la tabla: se justifica con la consulta que sirve.
+2. Un índice cuyo prefijo coincide con otro (ESTADO frente a ESTADO, FECHA_PEDIDO) suele sobrar: t6 indices TABLA.
+3. Para cargas masivas: UNUSABLE + carga + REBUILD (o carga directa con /*+ APPEND */). Nunca con índices de PK o UNIQUE
+que deban seguir validando duplicados durante la carga.
+4. Antes de borrar uno que «nadie usa»: DBA_INDEX_USAGE e INVISIBLE una temporada (casos C14 y C23).

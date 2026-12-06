@@ -160,15 +160,80 @@ EXPLAIN PLAN muestra INDEX RANGE SCAN, pero DISPLAY_CURSOR de la misma consulta 
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
+
+| Métrica / Parámetro | Antes (Obsoletas / `STALE`) | Después (Actualizadas) |
+| :--- | :--- | :--- |
+| **Filas según estadísticas (E-Rows)** | 100 | 200,100 |
+| **Filas reales (A-Rows)** | 200,100 | 200,100 |
+| **Método de unión** | `NESTED LOOPS` | `HASH JOIN` |
+| **Lecturas lógicas (Buffers)** | 212,407 | 5,923 |
+
+Con estadísticas obsoletas, el optimizador estimaba 100 filas y eligió un `NESTED LOOPS` con 200,000 visitas a la tabla y al índice, elevando las lecturas a 212,407. Al actualizar estadísticas (`STALE = NO`), el optimizador vio 200,100 filas reales, cambió a `HASH JOIN` y redujo las lecturas a 5,923 ([entender](lab7/evidencia/casos/20261206T200330Z_C12_entender.txt), [diagnosticar](lab7/evidencia/casos/20261206T200419Z_C12_diagnosticar.txt), [solucionar](lab7/evidencia/casos/20261206T200609Z_C12_solucionar.txt), [validar](lab7/evidencia/casos/20261206T200641Z_C12_validar.txt)).
+
 2. ¿Por qué la tarea automática no lo habría arreglado a tiempo? ¿Quién debe recoger y cuándo?
+
+La tarea automática de Oracle (`auto optimizer stats collection`) se ejecuta en las ventanas de mantenimiento nocturnas (por ejemplo, de madrugada), por lo que si la carga de 200,000 filas se produce durante la noche y el informe de conversión se ejecuta a primera hora de la mañana, la tarea automática llega tarde y encuentra las estadísticas obsoletas (`STALE = YES`). El encargado de recoger las estadísticas debe ser **el propio proceso de carga (script ETL)** ejecutando `DBMS_STATS.GATHER_TABLE_STATS` **al terminar la carga de datos** ([observar](lab7/evidencia/casos/20261206T200713Z_C12_observar.txt)).
 
 ## Parte E · C13 · El ciclo de estadísticas con red
 1. Describe el ciclo que seguiste (pendientes, probar, publicar, restaurar, bloquear) con la vista que comprueba cada paso.
+
+| Fase del Ciclo | Acción / Procedimiento | Vista de Comprobación |
+| :--- | :--- | :--- |
+| **1. Pendientes** | Fijar `PUBLISH = FALSE` y recoger estadísticas. No afectan a producción. | `DBA_TAB_PENDING_STATS` |
+| **2. Probar** | Activar `optimizer_use_pending_statistics = TRUE` en la sesión y comprobar plan (`EXPLAIN PLAN`). | `PLAN_TABLE` / `DBMS_XPLAN` |
+| **3. Publicar** | Si el plan es correcto, publicarlas con `PUBLISH_PENDING_STATS` y restaurar `PUBLISH = TRUE`. | `DBA_TAB_STATISTICS` (`STALE = NO`) |
+| **4. Restaurar** | Revertir cambios si empeoran el rendimiento usando `RESTORE_TABLE_STATS`. | `DBA_TAB_STATS_HISTORY` |
+| **5. Bloquear** | Bloquear estadísticas de la tabla con `LOCK_TABLE_STATS` para protegerla de tareas automáticas. | `DBA_TAB_STATISTICS` (`STATT = ALL`) |
+
+([solucionar](lab7/evidencia/casos/20261206T201457Z_C13_solucionar.txt), [observar](lab7/evidencia/casos/20261206T201556Z_C13_observar.txt)).
+
 2. ¿Qué error obtuviste al recoger sobre estadísticas bloqueadas y cómo se recoge si de verdad hace falta?
+
+Al intentar recoger estadísticas sobre una tabla bloqueada (`LOCK_TABLE_STATS`), se obtiene el error **`ORA-20005: object statistics are locked (stattype = ALL)`**. Si de verdad hace falta recoger estadísticas sobre dicha tabla de forma excepcional, se debe forzar añadiendo el parámetro `force => TRUE` en la orden: `DBMS_STATS.GATHER_TABLE_STATS(..., force => TRUE)` ([observar](lab7/evidencia/casos/20261206T201556Z_C13_observar.txt)).
 
 ## Parte E · C14 · El índice invisible
 1. Lecturas por apertura del panel antes y después. ¿Cómo probaste el índice sin que lo viera nadie más?
+
+| Métrica | Antes (Sin índice) | Después (Con índice) |
+| :--- | :--- | :--- |
+| **Lecturas lógicas por apertura** | 5,266 | 118 |
+| **Tiempo por apertura** | 38.8 ms | 0.57 ms |
+
+Para probar el índice sin que lo viera nadie más, se creó inicialmente en estado **`INVISIBLE`** (`CREATE INDEX ... INVISIBLE`), lo que evita que el optimizador global de la base de datos lo utilice. Luego, se probó de forma aislada solo en nuestra sesión activando el parámetro local: `ALTER SESSION SET optimizer_use_invisible_indexes = TRUE;` ([provocar](lab7/evidencia/casos/20261206T202135Z_C14_provocar.txt), [solucionar](lab7/evidencia/casos/20261206T202325Z_C14_solucionar.txt), [validar](lab7/evidencia/casos/20261206T202342Z_C14_validar.txt)).
+
 2. Redo con el índice INVISIBLE y VISIBLE: ¿qué demuestra?
+
+| Estado del Índice | Redo Generado (20,000 updates) |
+| :--- | :--- |
+| **Sin mantener índice** | 9,008 KB |
+| **Índice INVISIBLE** | 10,405 KB |
+| **Índice VISIBLE** | 10,405 KB |
+
+Demuestra que un índice `INVISIBLE` genera exactamente el mismo volumen de Redo al escribir que un índice `VISIBLE`. Esto prueba que aunque el optimizador no lo use para las consultas de lectura, cada operación DML (`INSERT`, `UPDATE`, `DELETE`) sí tiene que mantenerlo y actualizarlo, por lo que un índice invisible no aporta ahorro en operaciones de escritura ([observar](lab7/evidencia/casos/20261206T202410Z_C14_observar.txt)).
+
+### PREGUNTAS TIPO EXAMEN
+
+#### E1. Estadísticas pendientes (Pending Statistics)
+
+Quieres probar estadísticas nuevas de una tabla sin que las vean las demás sesiones. ¿Qué haces?
+
+- A. `SET_TABLE_PREFS` con `PUBLISH = FALSE`, recoger y, en tu sesión, `OPTIMIZER_USE_PENDING_STATISTICS = TRUE`.
+- B. `LOCK_TABLE_STATS` y recoger con `FORCE = TRUE`.
+- C. Recoger con `NO_INVALIDATE = TRUE`.
+- D. `EXPORT_TABLE_STATS` e `IMPORT_TABLE_STATS`.
+
+**Respuesta correcta: A**
+
+#### E2. Índices invisibles (INVISIBLE INDEX)
+
+¿Qué dos afirmaciones sobre un índice INVISIBLE son correctas? (Elige dos.)
+
+- A. Se mantiene con cada `INSERT`, `UPDATE` y `DELETE`.
+- B. El optimizador lo ignora salvo que la sesión active `OPTIMIZER_USE_INVISIBLE_INDEXES`.
+- C. No ocupa espacio hasta que se hace VISIBLE.
+- D. Si es UNIQUE, deja de garantizar la unicidad.
+
+**Respuestas correctas: A y B**
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
