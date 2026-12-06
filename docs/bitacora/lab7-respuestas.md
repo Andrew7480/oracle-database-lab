@@ -237,11 +237,73 @@ Quieres probar estadísticas nuevas de una tabla sin que las vean las demás ses
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
+
+- **SLI (Service Level Indicator):** La métrica observable de calidad del servicio: la latencia p95 de la búsqueda de pedidos por código postal en la aplicación.
+- **SLO (Service Level Objective):** El objetivo de nivel de servicio acordado: mantener la p95 por debajo de 20 ms.
+- **p95 antes y después:**
+  - **Antes (V1):** 366.8 ms (incumple gravemente el SLO).
+  - **Después (V2):** 0.78 ms (cumple holgadamente el SLO).
+- **Instantáneas AWR utilizadas:** El intervalo entre las instantáneas **129 (`V1_INI`)** y **130 (`V1_FIN`)**, que capturaron exactamente los 120 segundos de carga en producción con la versión V1.
+
+| Métrica / Parámetro | Antes (V1) | Después (V2) | Objetivo (SLO) |
+| :--- | :--- | :--- | :--- |
+| **Latencia p95** | 366.8 ms | 0.78 ms | < 20 ms (Cumplido) |
+| **Búsquedas atendidas** | 2,431 | 34,089 | — |
+| **Lecturas por ejecución** | 5,255 | 96 | — |
+| **Instantáneas AWR** | Snap 129 → 130 | Snap nuevas | — |
+
+([provocar](lab7/evidencia/casos/20261206T203908Z_C17_provocar.txt), [entender](lab7/evidencia/casos/20261206T204116Z_C17_entender.txt), [validar](lab7/evidencia/casos/20261206T204501Z_C17_validar.txt)).
+
 2. ¿Qué dijeron ASH, AWR y ADDM, y qué no podían decirte? ¿Cuál fue el ÚNICO cambio?
+
+- **Qué dijeron las herramientas de diagnóstico:**
+  - **ASH (Active Session History):** Captura muestras de actividad en tiempo real de las sesiones activas, revelando que el tiempo se consumía masivamente en CPU (`ON CPU` y `resmgr:cpu quantum`) ejecutando el SQL `0dbx7196jdajy`.
+  - **AWR (Automatic Workload Repository):** Compara fotos estadísticas entre dos instantáneas históricas (deltas), identificando que el SQL `0dbx7196jdajy` acaparaba la mayor carga con 2,417 ejecuciones y 5,255 lecturas por ejecución (`GETS_EJEC`).
+  - **ADDM (Automatic Database Diagnostic Monitor):** Motor de diagnóstico experto que cuantificó automáticamente que dicho Top SQL representaba el 86.67% de la actividad total de la base de datos y recomendaba la ejecución del SQL Tuning Advisor.
+- **Qué NO podían decirte:**
+  Ninguna de estas tres herramientas podía revelar la causa raíz del problema: que la aplicación estaba enviando un parámetro numérico (`NUMBER`) contra una columna de texto (`VARCHAR2`), forzando una conversión implícita (`TO_NUMBER` sobre la columna) que invalidaba el índice. Para conocer el *porqué* exacto fue necesario inspeccionar el **plan real de ejecución** (`DBMS_XPLAN.DISPLAY_CURSOR`).
+- **El ÚNICO cambio:**
+  Desplegar la versión V2 de la aplicación (`APP.BUSCAR_CP_V2`), modificando el parámetro de entrada de `NUMBER` a `VARCHAR2` (`P_CP VARCHAR2`) para que coincida con el tipo de la columna, eliminando el `TABLE ACCESS FULL` y permitiendo el uso del índice `IX_T6_PED_CP` ([diagnosticar](lab7/evidencia/casos/20261206T204149Z_C17_diagnosticar.txt), [solucionar](lab7/evidencia/casos/20261206T204245Z_C17_solucionar.txt), [observar](lab7/evidencia/casos/20261206T204554Z_C17_observar.txt)).
 
 ## Parte F · C18 · SQL Plan Management
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
+
+| Día / Escenario | `PLAN_HASH_VALUE` | Lecturas por ejecución | Operación principal |
+| :--- | :--- | :--- | :--- |
+| **Lunes (bien)** | `1767728868` | 194 | `INDEX RANGE SCAN` (`IX_T6_PED_ESTADO`) |
+| **Martes (regresión)** | `2571571058` | 5,227 | `TABLE ACCESS FULL` |
+| **Con Línea Base (SPM)** | `1767728868` | 189 | `INDEX RANGE SCAN` (`IX_T6_PED_ESTADO`) |
+
+([provocar](lab7/evidencia/casos/20261206T205200Z_C18_provocar.txt), [entender](lab7/evidencia/casos/20261206T205220Z_C18_entender.txt), [validar](lab7/evidencia/casos/20261206T205321Z_C18_validar.txt)).
+
 2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+
+- **Qué hizo la evolución y por qué:** La tarea de evolución SPM (`SPM EVOLVE`) evaluó el plan nuevo generado el martes (`TABLE ACCESS FULL`, capturado automáticamente como `AUTO-CAPTURE`, con `ACCEPTED = NO`), ejecutándolo y comparando su rendimiento contra la línea base. Lo **rechazó** (*failed the benefit criterion*) porque su rendimiento verificado era significativamente peor que el plan bueno de la línea base. Por tanto, el plan nuevo se mantuvo como no aceptado (`ACCEPTED = NO`).
+- **Qué queda pendiente:** La causa raíz del problema sigue intacta: las preferencias de estadísticas de la tabla tienen configurado `METHOD_OPT` con `SIZE 1` (sin histograma en la columna `ESTADO`). SPM proporciona un mecanismo de protección temporal en hora punta sin modificar código ni estadísticas, pero el DBA **debe corregir la causa raíz** modificando las preferencias de estadísticas para que se vuelvan a calcular histogramas (caso C13 / Runbook RB-2) ([observar](lab7/evidencia/casos/20261206T205333Z_C18_observar.txt)).
+
+### PREGUNTAS TIPO EXAMEN
+
+#### F1. ADDM y análisis de intervalos AWR
+
+¿Qué periodo analiza ADDM?
+
+- A. La última hora de la sesión actual.
+- B. El intervalo entre dos instantáneas AWR.
+- C. Todo el historial de ASH en memoria.
+- D. Solo el periodo de la ventana de mantenimiento.
+
+**Respuesta correcta: B**
+
+#### F2. SQL Plan Management y planes aceptados
+
+Una sentencia tiene un plan ACCEPTED en SQL Plan Management. El optimizador encuentra un plan distinto con menor coste. ¿Qué ocurre?
+
+- A. Usa el plan nuevo inmediatamente.
+- B. Añade el plan nuevo al historial como no aceptado y sigue usando el aceptado.
+- C. Borra la línea base y usa el plan nuevo.
+- D. Devuelve un error hasta que el DBA decida.
+
+**Respuesta correcta: B**
 
 ## Parte G · Incidente 1 · INC-6NN
 - **Síntoma (con números):**

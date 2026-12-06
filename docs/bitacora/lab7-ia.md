@@ -18,19 +18,14 @@ CÓMO SE RELLENA (léelo y borra este comentario si quieres; el script de evalua
   dices para qué lo usaste y adjuntas aquí el código y el prompt LITERAL.
 -->
 
-No he usado IA.
-
 ## Entrada 1
-- **Herramienta:** 
+- **Herramienta:** Copilot.
 - **Prompt (literal, copiado tal cual):**
 ```text
-
+Porfavor revisa ortografica tipados, y que se vea bien este readme, pues el proposito no es que me de respuestas sino que arregle depronto cositas como espacios o cosas asi, esto sobre el lab7 respuestas
 ```
-- **Código recibido (el fragmento, o la ruta del archivo donde está):**
-```sql
-
-```
-- **Dónde lo usé (parte, script o pregunta):** 
-- **Propósito (para qué lo necesitaba):** 
-- **Qué hace (con mis palabras; línea a línea si es SQL corto):** 
-- **Evidencia de ejecución (archivo de docs/bitacora/lab7/evidencia con mi cabecera):** 
+- **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica; no recibí código.
+- **Dónde lo usé (parte, script o pregunta):** `docs/bitacora/lab7-respuestas.md`.
+- **Propósito (para qué lo necesitaba):** Revisar ortografía, tipografía y presentación del documento, manteniendo mis números y evidencias. En la ayuda de C01 también recibí apoyo para organizar la redacción y comprobar los cálculos de la ley de Little con esos datos.
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** No aplica; no se generó ni ejecutó SQL o código. La ayuda se usó para revisar y estructurar texto a partir de mis evidencias.
+- **Evidencia de ejecución (archivo de docs/bitacora/lab7/evidencia con mi cabecera):** no aplica; no se recibió ni ejecutó código.
