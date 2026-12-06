@@ -305,29 +305,142 @@ Una sentencia tiene un plan ACCEPTED en SQL Plan Management. El optimizador encu
 
 **Respuesta correcta: B**
 
-## Parte G · Incidente 1 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 1 · INC-605
+> **Ticket / Síntoma inicial (`incidente INC-605 pistas`):**
+> **Ticket (Marketing, 08:10):** «El informe de cestas abandonadas tardaba un segundo; hoy tarda bastante más. No hemos cambiado nada.»
+> **Consulta afectada:** `SELECT COUNT(*), SUM(p.importe) FROM t6.cesta k JOIN t6.pedido p ON p.id_pedido = k.id_pedido`
 
-## Parte G · Incidente 2 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+> **Guía de resolución paso a paso (Playbook PB-3 · Runbook RB-2):**
+> 
+> 1. **Romper (generar avería):**
+>    ```bash
+>    incidente INC-605 romper
+>    ```
+> 2. **Ver pistas (leer ticket):**
+>    ```bash
+>    incidente INC-605 pistas
+>    ```
+> 3. **Diagnosticar:** Aplicar herramientas del playbook correspondiente.
+> 4. **Solucionar:** Aplicar runbook correspondiente.
+> 5. **Verificar:**
+>    ```bash
+>    incidente INC-605 verificar
+>    ```
 
-## Parte G · Incidente 3 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+- **Síntoma (con números):** El informe de cestas abandonadas (`SELECT COUNT(*), SUM(p.importe) FROM t6.cesta k JOIN t6.pedido p ON p.id_pedido = k.id_pedido`) pasó de tardar 1 segundo a tardar mucho más tras la carga masiva nocturna. Con la herramienta `t6 estad CESTA` ([estadística](lab7/evidencia/herramientas/20261206T214006Z_t6-estad.txt)) se comprobó que el último análisis fue el `2026-01-06 21:19:50`, la tabla recibió **158,000 inserciones nuevas** (`INSERTS = 158000`), el optimizador cree que solo hay **100 filas** (`NUM_ROWS = 100`) y las estadísticas están marcadas como `STALE = YES` y bloqueadas (`LOCKED = ALL`).
+- **Playbook y pasos seguidos (herramientas y vistas):** Playbook **PB-3 · El plan cambió** («Ayer iba bien y hoy no»).
+  - *Herramientas evaluadas:* `t6 awr`, `t6 estad CESTA`, `t6 spm`.
+  - *Razonamiento / Descarte:* Aunque disponemos de `t6 awr`, `t6 estad CESTA` y `t6 spm`, enfocamos el diagnóstico en **`t6 estad CESTA`** ([estadística](lab7/evidencia/herramientas/20261206T214006Z_t6-estad.txt)) porque el problema se originó tras la carga nocturna de datos. Descartamos temporalmente `t6 awr` (no necesitamos buscar a ciegas en el historial) y `t6 spm` (porque SPM es una solución de contingencia para congelar planes, pero aquí la causa raíz son los datos nuevos y las estadísticas obsoletas, requiriendo el Runbook RB-2).
+- **Causa raíz:** Las estadísticas de la tabla `CESTA` estaban obsoletas (`STALE = YES`) y bloqueadas (`LOCKED = ALL`), impidiendo que la tarea automática de mantenimiento actualizara los metadatos tras la inserción masiva de 158,000 nuevas filas. El optimizador seguía calculando los planes creyendo que había únicamente 100 filas, eligiendo un plan de ejecución ineficiente.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Se aplicó el **Runbook RB-2 (Estadísticas con red)** ejecutando las siguientes órdenes exactas en la Terminal 2:
+  ```sql
+  EXEC DBMS_STATS.UNLOCK_TABLE_STATS('T6', 'CESTA');
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'CESTA', 'PUBLISH', 'FALSE');
+  EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CESTA');
+  EXEC DBMS_STATS.PUBLISH_PENDING_STATS('T6', 'CESTA');
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'CESTA', 'PUBLISH', 'TRUE');
+  ```
+  *Por qué ese:* La tabla estaba bloqueada (`LOCKED = ALL`) y con estadísticas obsoletas. Para solucionarlo sin afectar a producción en hora punta, primero se desbloqueó y luego se utilizó el ciclo de estadísticas con red (pendientes, recogida, publicación) para que el optimizador detectara las 158,100 filas reales y cambiara de un bucle ineficiente a un `HASH JOIN`.
+- **Verificación (archivo de evidencia con todo OK):** 
+  - Antes del arreglo ([verificación inicial - FALLO](lab7/evidencia/incidentes/20261206T215104Z_INC-605_verificar.txt)): fallaba por estadísticas obsoletas y mal método de unión.
+  - Después del arreglo ([verificación final - OK](lab7/evidencia/incidentes/20261206T215610Z_INC-605_verificar.txt)): todas las comprobaciones devuelven `OK` (estadísticas actualizadas con 158,100 filas y uso correcto de `HASH JOIN`).
+- **Prevención (qué evitaría que se repita):** Evitar dejar las tablas de trabajo bloqueadas (`LOCKED`) y asegurar que los scripts de carga masiva (ETL) ejecuten una recolección de estadísticas (`GATHER_TABLE_STATS`) inmediatamente al finalizar la ingesta de datos, sin depender únicamente de la ventana nocturna automática.
+
+## Parte G · Incidente 2 · INC-607
+> **Ticket / Síntoma inicial (`incidente INC-607 pistas`):**
+> **Ticket (Atención al cliente, 16:05):** «Abrir el historial de un cliente tarda. Hemos mirado el índice de ID_CLIENTE y está perfecto: VALID, VISIBLE y con estadísticas.»
+> **Consulta afectada:** `SELECT /* t6_inc607_historial */ COUNT(*), SUM(p.importe) FROM t6.pedido p WHERE p.id_cliente = :c`
+
+> **Guía de resolución paso a paso (Playbook PB-3 · Runbook RB-4):**
+> 
+> 1. **Romper (generar avería):**
+>    ```bash
+>    incidente INC-607 romper
+>    ```
+> 2. **Ver pistas (leer ticket):**
+>    ```bash
+>    incidente INC-607 pistas
+>    ```
+> 3. **Diagnosticar:** Aplicar herramientas del playbook correspondiente.
+> 4. **Solucionar:** Aplicar runbook correspondiente.
+> 5. **Verificar:**
+>    ```bash
+>    incidente INC-607 verificar
+>    ```
+
+- **Síntoma (con números):** El historial de pedidos del cliente 1776 (`SELECT /* t6_inc607_historial */ COUNT(*), SUM(p.importe) FROM t6.pedido p WHERE p.id_cliente = :c`) realizaba un recorrido completo de tabla (`Table Access Full`) generando **5,877 lecturas por ejecución** (cuando debería usar el índice por `ID_CLIENTE`), debido a una línea base fija defectuosa.
+- **Playbook y pasos seguidos (herramientas y vistas):** Playbook **PB-3 · El plan cambió** («Ayer iba bien y hoy no») y Runbook **RB-4 · SPM**.
+  - *Herramientas evaluadas:* `t6 estad`, `t6 plan`, `t6 spm`.
+  - *Razonamiento / Descarte:* Como el ticket avisa de antemano que las estadísticas y el índice están correctos y vigentes (`VALID`, `VISIBLE`, con estadísticas), descartamos `t6 estad`. Nos basamos en **`t6 spm lista inc607`** ([SPM](lab7/evidencia/herramientas/20261206T221205Z_t6-spm.txt)) para localizar la línea base fija mala (`SQL_68ec219200df8fe9`).
+- **Causa raíz:** Alguien cometió el antipatrón de fijar (`FIXED = YES`) una línea base de SQL Plan Management con un plan malo de recorrido completo sin medirlo previamente, obligando a Oracle a ignorar el índice sobre `ID_CLIENTE`.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Se aplicó el **Runbook RB-4 (SPM)** eliminando la línea base mala mediante la orden:
+  ```bash
+  t6 spm quitar SQL_68ec219200df8fe9
+  ```
+  *(o el equivalente `DBMS_SPM.DROP_SQL_PLAN_BASELINE`)*. Esto permitió que el optimizador dejara de estar condicionado por el plan fijo incorrecto y volviera a calcular dinámicamente un plan óptimo por índice.
+- **Verificación (archivo de evidencia con todo OK):** 
+  - Antes del arreglo ([verificación inicial - FALLO](lab7/evidencia/incidentes/20261206T221633Z_INC-607_verificar.txt)): fallaba porque existía una línea base fija activa y consumía 5,877 lecturas.
+  - Después del arreglo ([verificación final - OK](lab7/evidencia/incidentes/20261206T221807Z_INC-607_verificar.txt)): todas las comprobaciones devuelven `OK`, utilizando el índice por `ID_CLIENTE` y reduciendo las lecturas a solo 15.
+- **Prevención (qué evitaría que se repita):** Nunca fijar (`FIXED = YES`) un plan de ejecución en producción sin haberlo medido, probado y verificado previamente mediante la tarea de evolución SPM (`SPM EVOLVE`).
+
+## Parte G · Incidente 3 · INC-609
+> **Ticket / Síntoma inicial (`incidente INC-609 pistas`):**
+> **Ticket (Finanzas, 09:20):** «El informe de ventas por cliente tarda el doble. El DBA de noche dice que la PGA está de sobra (pga_aggregate_target tiene margen) y que no es cosa de la base.»
+> **Consulta afectada:** `SELECT id_cliente, COUNT(*), SUM(p.importe) FROM t6.pedido GROUP BY id_cliente ORDER BY 3 DESC`
+
+> **Guía de resolución paso a paso (Playbook PB-4 · Runbook RB-1):**
+> 
+> 1. **Romper (generar avería):**
+>    ```bash
+>    incidente INC-609 romper
+>    ```
+> 2. **Ver pistas (leer ticket):**
+>    ```bash
+>    incidente INC-609 pistas
+>    ```
+> 3. **Diagnosticar:** Aplicar herramientas del playbook correspondiente.
+> 4. **Solucionar:** Aplicar runbook correspondiente.
+> 5. **Verificar:**
+>    ```bash
+>    incidente INC-609 verificar
+>    ```
+
+- **Síntoma (con números):** Los informes de la aplicación (`SELECT id_cliente, COUNT(*), SUM(p.importe) FROM t6.pedido GROUP BY id_cliente ORDER BY 3 DESC`) escribían masivamente en disco (TEMP) y tardaban el doble porque el `sort_area_size` estaba limitado a un valor restrictivo de 80 KB (`workarea_size_policy = MANUAL`), a pesar de que la PGA global tenía margen.
+- **Playbook y pasos seguidos (herramientas y vistas):** Playbook **PB-4 · TEMP y memoria de trabajo**. Se evaluó la herramienta **`t6 sesiones`** para inspeccionar la política de área de trabajo de las sesiones de la aplicación.
+- **Causa raíz:** Un disparador de inicio de sesión oculto (`trg_sesion_aplicacion`) interceptaba cada conexión de la cuenta `T6_APP` y forzaba `workarea_size_policy = MANUAL` con un límite minúsculo de 80 KB, provocando que las operaciones de agrupamiento y ordenación se desbordaran a TEMP.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Se eliminó el disparador de logon intruso ejecutando la orden:
+  ```sql
+  DROP TRIGGER t6.trg_sesion_aplicacion;
+  ```
+  Esto permitió que las sesiones de la aplicación recuperaran la gestión automática de memoria (`WORKAREA_SIZE_POLICY = AUTO`), utilizando la PGA de la instancia y eliminando por completo el desborde a TEMP.
+- **Verificación (archivo de evidencia con todo OK):** 
+  - Antes del arreglo ([verificación inicial - FALLO](lab7/evidencia/incidentes/20261206T222158Z_INC-609_verificar.txt)): fallaba porque la sesión trabajaba en modo manual (80 KB) y se desbordaba a TEMP.
+  - Después del arreglo ([verificación final - OK](lab7/evidencia/incidentes/20261206T222230Z_INC-609_verificar.txt)): todas las comprobaciones devuelven `OK`, con sesiones en modo `AUTO`, sin desbordarse a TEMP y sin disparadores activos.
+- **Prevención (qué evitaría que se repita):** Auditar y controlar la creación de disparadores de logon (*logon triggers*) que alteren los parámetros de memoria o políticas de optimizador de las cuentas de aplicación en producción.
+
+### PREGUNTAS TIPO EXAMEN
+
+#### G1. ORA-20005 al recoger estadísticas
+
+`DBMS_STATS.GATHER_TABLE_STATS` devuelve `ORA-20005` sobre una tabla. ¿Qué indica?
+
+- A. Las estadísticas del objeto están bloqueadas.
+- B. La tabla no existe.
+- C. Falta el privilegio ANALYZE ANY.
+- D. Hay estadísticas pendientes sin publicar.
+
+**Respuesta correcta: A**
+
+#### G2. Cambio masivo de planes tras ventana nocturna
+
+Tras un cambio nocturno, muchas consultas de una PDB cambiaron de plan a la vez. ¿Qué compruebas primero?
+
+- A. Los parámetros del optimizador modificados en la PDB (`V$SYSTEM_PARAMETER` con `ISMODIFIED`).
+- B. Reconstruir todos los índices.
+- C. Recoger estadísticas del diccionario.
+- D. Vaciar la buffer cache.
+
+**Respuesta correcta: A**
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.

@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T22:21:58Z origen=t6/INC-609_verificar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15563712
+== INC-609 · verificar · alumno E008 · semilla 8
+OK    Incidente INC-609 roto para E008 (semilla 8) el 2026-12-06 22:19 · sort_area_size = 80 KB
+FALLO Una sesión nueva de T6_APP trabaja con workarea_size_policy = MANUAL
+FALLO El informe no se desborda a TEMP (una pasada: 0, varias: 1)
+FALLO Ningún disparador de logon activo cambia la memoria de T6_APP

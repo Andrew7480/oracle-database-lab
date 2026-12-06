@@ -1,0 +1,17 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T22:21:10Z origen=t6/sesiones
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15563580
+
+       SID    SERIAL# USERNAME           MODULE         ACTION         SQL_ID        STATUS
+---------- ---------- ------------------ -------------- -------------- ------------- ----------
+BLOQUEADA                                   EVENTO                         SEG_EN_LLAMADA
+------------------------------------------- ------------------------------ --------------
+       182      55631 SYS                sqlplus@1fccc7                              INACTIVE
+                                         56967a (TNS V1
+                                         -V3)
+-                                           SQL*Net message from client             18105
+
+        52      54806 SYS                sqlplus@1fccc7                              INACTIVE
+                                         56967a (TNS V1
+                                         -V3)
+-                                           SQL*Net message from client               407
+

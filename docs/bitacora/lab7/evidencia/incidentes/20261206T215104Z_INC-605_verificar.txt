@@ -1,0 +1,10 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T21:51:04Z origen=t6/INC-605_verificar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15558489
+== INC-605 · verificar · alumno E008 · semilla 8
+
+Session altered.
+
+OK    Incidente INC-605 roto para E008 (semilla 8) el 2026-12-06 21:19 · cesta con 158000 filas nuevas
+FALLO Estadísticas de CESTA: 100 filas frente a 158100 reales
+FALLO El informe une con HASH JOIN (sin bucles anidados por cada cesta)
+INFO  Estadísticas de CESTA bloqueadas ahora: ALL (válido si están al día; justifícalo en la bitácora)
