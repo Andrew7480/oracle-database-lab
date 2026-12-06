@@ -29,3 +29,15 @@ Porfavor revisa ortografica tipados, y que se vea bien este readme, pues el prop
 - **Propósito (para qué lo necesitaba):** Revisar ortografía, tipografía y presentación del documento, manteniendo mis números y evidencias. En la ayuda de C01 también recibí apoyo para organizar la redacción y comprobar los cálculos de la ley de Little con esos datos.
 - **Qué hace (con mis palabras; línea a línea si es SQL corto):** No aplica; no se generó ni ejecutó SQL o código. La ayuda se usó para revisar y estructurar texto a partir de mis evidencias.
 - **Evidencia de ejecución (archivo de docs/bitacora/lab7/evidencia con mi cabecera):** no aplica; no se recibió ni ejecutó código.
+
+## Entrada 2
+- **Herramienta:** Copilot.
+- **Prompt (literal, copiado tal cual):**
+```text
+porfavor revisa formato, ortografia de este documento de lab7 repsuestas y si esta todo correcto crea un indice para organizar el markdow
+```
+- **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica; no recibí código.
+- **Dónde lo usé (parte, script o pregunta):** `docs/bitacora/lab7-respuestas.md` y `docs/bitacora/lab7-ia.md`.
+- **Propósito (para qué lo necesitaba):** Revisar el formato y la ortografía del documento de respuestas, comprobar su estructura y crear un índice que permita navegar por las secciones.
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** No aplica; no se generó ni ejecutó SQL o código. La ayuda se usó para añadir una introducción e índice Markdown y corregir detalles de formato y ortografía.
+- **Evidencia de ejecución (archivo de docs/bitacora/lab7/evidencia con mi cabecera):** no aplica; no se recibió ni ejecutó código.

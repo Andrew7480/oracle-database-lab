@@ -9,6 +9,32 @@ CÓMO SE RELLENA
 - No borres los títulos: scripts/lab7/09-verificacion-final.sh comprueba que están todos.
 -->
 
+Documento de trabajo con respuestas, evidencias y comprobaciones del Lab 7.
+
+## Índice
+
+1. [Parte B · C01 · Más sesiones no es más rendimiento](#parte-b--c01--más-sesiones-no-es-más-rendimiento)
+   - [Preguntas tipo examen](#preguntas-tipo-examen)
+2. [Parte C · C03 · Literales y análisis completos](#parte-c--c03--literales-y-análisis-completos)
+3. [Parte C · C04 · El informe que se desborda a TEMP](#parte-c--c04--el-informe-que-se-desborda-a-temp)
+   - [Preguntas tipo examen](#preguntas-tipo-examen-1)
+4. [Parte D · C07 · EXPLAIN PLAN frente al plan real](#parte-d--c07--explain-plan-frente-al-plan-real)
+5. [Parte D · C08 · E-Rows frente a A-Rows](#parte-d--c08--e-rows-frente-a-a-rows)
+   - [Preguntas tipo examen](#preguntas-tipo-examen-2)
+6. [Parte E · C12 · Estadísticas obsoletas](#parte-e--c12--estadísticas-obsoletas)
+7. [Parte E · C13 · El ciclo de estadísticas con red](#parte-e--c13--el-ciclo-de-estadísticas-con-red)
+8. [Parte E · C14 · El índice invisible](#parte-e--c14--el-índice-invisible)
+   - [Preguntas tipo examen](#preguntas-tipo-examen-3)
+9. [Parte F · C17 · INC-604 con AWR, ASH y ADDM](#parte-f--c17--inc-604-con-awr-ash-y-addm)
+10. [Parte F · C18 · SQL Plan Management](#parte-f--c18--sql-plan-management)
+    - [Preguntas tipo examen](#preguntas-tipo-examen-4)
+11. [Parte G · Incidente 1 · INC-605](#parte-g--incidente-1--inc-605)
+12. [Parte G · Incidente 2 · INC-607](#parte-g--incidente-2--inc-607)
+13. [Parte G · Incidente 3 · INC-609](#parte-g--incidente-3--inc-609)
+    - [Preguntas tipo examen](#preguntas-tipo-examen-5)
+14. [Parte H · Reflexión](#parte-h--reflexión)
+    - [Preguntas tipo examen · S1–S20](#preguntas-tipo-examen--s1s20)
+
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
 
@@ -450,3 +476,225 @@ Para mí, el cambio con más mejora y poco riesgo fue corregir en C17 el tipo de
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
 
 Elegí C02, el primer caso sin estrella de la lista: la carga de pedidos esperaba en `log file sync` porque hacía un `COMMIT` por cada fila. Al cambiar a `COMMIT` cada 1,000 filas, las esperas bajaron de 20,000 a 20 y el tiempo de la carga pasó de 54,570 ms a 330 ms; ambas modalidades guardaron las 20,000 filas. Aprendí que conviene ajustar el tamaño de la transacción al trabajo del negocio: confirmar cada fila añade muchas esperas, pero confirmar por lotes reduce ese coste sin usar `NOWAIT` ni renunciar a la confirmación durable ([medición inicial](lab7/evidencia/casos/20261206T174340Z_C02_entender.txt), [diagnóstico](lab7/evidencia/casos/20261206T174431Z_C02_diagnosticar.txt), [solución](lab7/evidencia/casos/20261206T174614Z_C02_solucionar.txt), [validación](lab7/evidencia/casos/20261206T174631Z_C02_validar.txt), [observación](lab7/evidencia/casos/20261206T174746Z_C02_observar.txt)).
+
+### PREGUNTAS TIPO EXAMEN · S1–S20
+
+#### S1. DB CPU y esperas en un informe AWR
+
+En un informe AWR, «DB CPU» es el 25 % del DB time y la primera espera es «log file sync» con el 70 %. ¿Qué es lo más probable?
+
+- A. La aplicación hace COMMIT con mucha frecuencia (por ejemplo, uno por fila).
+- B. Falta memoria en la buffer cache.
+- C. Hay un problema de análisis por literales.
+- D. Las estadísticas están obsoletas.
+
+**Respuesta correcta: A**
+
+#### S2. Estadísticas históricas por sentencia y plan
+
+¿Qué vista muestra, para cada sentencia y sin depender de que siga en la shared pool, las estadísticas acumuladas por plan en el tiempo?
+
+- A. `V$SQL`
+- B. `DBA_HIST_SQLSTAT`
+- C. `V$SESSION`
+- D. `DBA_TAB_STATISTICS`
+
+**Respuesta correcta: B**
+
+#### S3. Efecto de `CURSOR_SHARING = FORCE`
+
+¿Cuál es el efecto de `CURSOR_SHARING = FORCE`?
+
+- A. Obliga a la aplicación a usar variables de enlace.
+- B. Sustituye los literales por variables generadas por el sistema antes de analizar.
+- C. Desactiva el análisis completo.
+- D. Comparte cursores entre PDB distintas.
+
+**Respuesta correcta: B**
+
+#### S4. Cursores hijos y valores de variables de enlace
+
+Una consulta con un predicado sobre una columna muy sesgada usa el mismo plan para todos los valores de la variable. Tras varias ejecuciones con valores muy distintos, Oracle genera un cursor hijo nuevo con otro plan. ¿Qué mecanismo es?
+
+- A. Adaptive Cursor Sharing (bind-aware).
+- B. SQL Plan Management.
+- C. Planes adaptativos (adaptive plans).
+- D. Dynamic sampling.
+
+**Respuesta correcta: A**
+
+#### S5. `STATISTICS COLLECTOR` en un plan real
+
+¿Qué indica «STATISTICS COLLECTOR» en un plan real?
+
+- A. Que se están recogiendo estadísticas de la tabla.
+- B. Que el plan es adaptativo y decidirá el método de unión durante la ejecución.
+- C. Que hay estadísticas pendientes.
+- D. Que se usó dynamic sampling.
+
+**Respuesta correcta: B**
+
+#### S6. Recorrido completo pese a existir un índice
+
+¿Qué dos situaciones provocan normalmente un recorrido completo aunque exista un índice en la columna? (Elige dos.)
+
+- A. `WHERE UPPER(email) = :b` con un índice normal sobre `EMAIL`.
+- B. Una consulta que devuelve el 60 % de las filas de la tabla.
+- C. `WHERE id = :b` sobre la clave primaria.
+- D. `WHERE email = :b` con un índice único sobre `EMAIL`.
+
+**Respuestas correctas: A y B**
+
+#### S7. Orden físico de las filas respecto al índice
+
+¿Qué estadística de índice indica lo bien ordenadas que están las filas de la tabla respecto al índice?
+
+- A. `BLEVEL`
+- B. `CLUSTERING_FACTOR`
+- C. `DISTINCT_KEYS`
+- D. `LEAF_BLOCKS`
+
+**Respuesta correcta: B**
+
+#### S8. Columnas correlacionadas y estimación de cardinalidad
+
+Dos columnas están correlacionadas (ciudad y comunidad) y el optimizador subestima las filas al multiplicar sus selectividades. ¿Qué lo corrige mejor?
+
+- A. Un histograma en cada columna.
+- B. Un grupo de columnas (extended statistics) con `DBMS_STATS.CREATE_EXTENDED_STATS`.
+- C. Un índice bitmap en cada columna.
+- D. Bajar `OPTIMIZER_INDEX_COST_ADJ`.
+
+**Respuesta correcta: B**
+
+#### S9. Estadísticas obsoletas con preferencias por defecto
+
+¿Cuándo marca Oracle las estadísticas de una tabla como obsoletas (`STALE_STATS = YES`) con las preferencias por defecto?
+
+- A. Cuando ha cambiado más del 10 % de las filas desde la última recogida.
+- B. Cada 24 horas.
+- C. Tras cada DDL.
+- D. Cuando el plan de una sentencia cambia.
+
+**Respuesta correcta: A**
+
+#### S10. Restaurar estadísticas de tabla
+
+¿Qué hace `DBMS_STATS.RESTORE_TABLE_STATS`?
+
+- A. Repone las estadísticas que tenía la tabla en un momento anterior, desde el historial de estadísticas.
+- B. Recoge estadísticas nuevas.
+- C. Copia estadísticas de otra base.
+- D. Desbloquea las estadísticas.
+
+**Respuesta correcta: A**
+
+#### S11. Crear un índice con riesgo mínimo
+
+Creas un índice que podría cambiar los planes de muchas sentencias en producción. ¿Qué forma de crearlo minimiza el riesgo?
+
+- A. `CREATE INDEX ... INVISIBLE`, probar con `OPTIMIZER_USE_INVISIBLE_INDEXES` en una sesión y después `ALTER INDEX ... VISIBLE`.
+- B. `CREATE INDEX ... UNUSABLE`.
+- C. `CREATE INDEX ... NOLOGGING`.
+- D. `CREATE INDEX ... ONLINE`.
+
+**Respuesta correcta: A**
+
+#### S12. Herramientas que usan datos de ASH
+
+¿Qué dos herramientas usan los datos de ASH? (Elige dos.)
+
+- A. El informe ASH (`ashrpt.sql`) y `V$ACTIVE_SESSION_HISTORY`.
+- B. `DBA_HIST_ACTIVE_SESS_HISTORY`.
+- C. `DBA_TAB_MODIFICATIONS`.
+- D. `V$SQL_WORKAREA`.
+
+**Respuestas correctas: A y B**
+
+#### S13. Frecuencia de muestreo de ASH en memoria
+
+¿Con qué frecuencia guarda ASH en memoria una muestra de las sesiones activas?
+
+- A. Cada segundo.
+- B. Cada 10 segundos.
+- C. Cada minuto.
+- D. En cada instantánea AWR.
+
+**Respuesta correcta: A**
+
+#### S14. Cargar planes desde AWR a SPM
+
+¿Qué procedimiento carga en SPM los planes de una sentencia que aparecen en el repositorio AWR?
+
+- A. `DBMS_SPM.LOAD_PLANS_FROM_AWR`
+- B. `DBMS_SPM.EVOLVE_SQL_PLAN_BASELINE`
+- C. `DBMS_SQLTUNE.CREATE_SQL_PROFILE`
+- D. `DBMS_XPLAN.DISPLAY_AWR`
+
+**Respuesta correcta: A**
+
+#### S15. Perfil SQL propuesto por SQL Tuning Advisor
+
+El SQL Tuning Advisor propone un perfil SQL (SQL profile). ¿Qué es?
+
+- A. Un conjunto de correcciones de estimación para esa sentencia que el optimizador usa al calcular el plan.
+- B. Un plan fijado que no puede cambiar.
+- C. Un índice nuevo.
+- D. Una sugerencia escrita en el texto de la sentencia.
+
+**Respuesta correcta: A**
+
+#### S16. SQL Monitor frente a `DISPLAY_CURSOR`
+
+¿Qué muestra SQL Monitor de una sentencia en ejecución que no muestra `DISPLAY_CURSOR`?
+
+- A. El progreso en tiempo real por línea del plan (filas, tiempo y esperas mientras se ejecuta).
+- B. El texto de la sentencia.
+- C. El plan previsto por `EXPLAIN PLAN`.
+- D. Las estadísticas de la tabla.
+
+**Respuesta correcta: A**
+
+#### S17. Conteos de parse y execute en TKPROF
+
+En un TKPROF, una sentencia tiene «Parse count» igual a «Execute count» y «Misses in library cache during parse» igual a ambos. ¿Qué indica?
+
+- A. Cada ejecución hizo un análisis completo: la sentencia no se reutiliza.
+- B. La sentencia está bien instrumentada.
+- C. Hay esperas de E/S.
+- D. El plan es adaptativo.
+
+**Respuesta correcta: A**
+
+#### S18. Sobreasignación de memoria PGA
+
+`V$PGA_TARGET_ADVICE` muestra `ESTD_OVERALLOC_COUNT > 0` para el valor actual de `PGA_AGGREGATE_TARGET`. ¿Qué significa?
+
+- A. El objetivo es demasiado bajo: Oracle tendrá que dar más memoria de la prevista.
+- B. Sobra memoria PGA.
+- C. La SGA es demasiado grande.
+- D. Hay que activar `MEMORY_TARGET`.
+
+**Respuesta correcta: A**
+
+#### S19. Decidir si se puede retirar un índice
+
+¿Qué dos vistas ayudan a decidir si un índice existente se puede retirar? (Elige dos.)
+
+- A. `DBA_INDEX_USAGE` (uso registrado del índice).
+- B. Los planes en `V$SQL_PLAN` y `DBA_HIST_SQL_PLAN` que lo usan.
+- C. `DBA_TAB_MODIFICATIONS`.
+- D. `V$SYSMETRIC`.
+
+**Respuestas correctas: A y B**
+
+#### S20. Demostrar una mejora tras un cambio
+
+Tras un cambio, quieres demostrar que una sentencia ha mejorado. ¿Qué es lo correcto?
+
+- A. Comparar tiempo y lecturas por ejecución con la línea base registrada antes, con la misma carga.
+- B. Ver que el coste del plan es menor.
+- C. Comprobar que ya no aparece en `t6 top`.
+- D. Preguntar a los usuarios.
+
+**Respuesta correcta: A**
