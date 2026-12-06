@@ -11,8 +11,53 @@ CÓMO SE RELLENA
 
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
+
+Recomiendo 2 sesiones para esta carga, porque la instancia tiene CPU_COUNT = 2. Con 1, 2 y 8 sesiones medí:
+
+| Sesiones | Llamadas/s | p95 (ms) |
+|---:|---:|---:|
+| 1 | 3.3 | 356.1 |
+| 2 | 7.2 | 359 |
+| 8 | 6.0 | 1933 |
+
+Con 8 sesiones el throughput no se multiplica por 8: es menor que con 2 y el p95 sube mucho. Las 2 sesiones dan un throughput parecido o mayor con mucha menos latencia ([entender](lab7/evidencia/casos/20261206T171310Z_C01_entender.txt), [solución y p95 de validar](lab7/evidencia/casos/20261206T171401Z_C01_solucionar.txt), [capacidad](lab7/evidencia/casos/20261206T171312Z_C01_diagnosticar.txt), [validar](lab7/evidencia/casos/20261206T171737Z_C01_validar.txt)).
+
 2. ¿Qué evento domina con 8 sesiones y qué significa en Oracle Free?
+
+Domina `resmgr:cpu quantum`: las sesiones esperan su turno de CPU, limitado por Oracle Free a 2 CPU; no es simplemente esperar a que “se liberen recursos”. Con 8 sesiones, AAS fue 8 frente a CPU_COUNT = 2, y 239 de 336 muestras que serian el 71.1 % estaban esperando ese evento ([diagnosticar](lab7/evidencia/casos/20261206T171312Z_C01_diagnosticar.txt)).
+
 3. Comprueba la ley de Little (N = X · R) con tus tres medidas.
+
+Usando X = llamadas/s y R = latencia media en segundos:
+- 1 sesión: 3.3 × 0.2868 = 0.95 ≈ 1
+- 2 sesiones: 7.2 × 0.2726 = 1.96 ≈ 2 
+- 8 sesiones: 6.0 × 1.2841 = 7.70 ≈ 8
+
+Los productos se aproximan a las sesiones de cada tanda, así que las medidas concuerdan aproximadamente con la ley de Little ([observar](lab7/evidencia/casos/20261206T172141Z_C01_observar.txt)).
+
+### PREGUNTAS TIPO EXAMEN
+
+#### B1. Concurrencia y saturación de CPU
+
+Un servidor con `CPU_COUNT = 2` muestra en hora punta 7,8 sesiones activas medias, y el 74 % de las muestras de ASH están en `resmgr:cpu quantum`. El equipo de la aplicación propone subir el pool de 8 a 16 conexiones. ¿Qué es lo más probable?
+
+A. El throughput se duplicará.
+B. El throughput apenas cambiará y la latencia de cada llamada aumentará.
+C. Desaparecerán las esperas de `resmgr:cpu quantum`.
+D. Bajará el DB time total.
+
+**Respuesta correcta: B**
+
+#### B2. Concepto de DB time
+
+¿Qué afirmación sobre DB time es correcta?
+
+A. Incluye el tiempo que las sesiones pasan en esperas ociosas (`SQL*Net message from client`).
+B. Es el tiempo de CPU más el tiempo de espera no ociosa de las sesiones de primer plano.
+C. No puede ser mayor que el tiempo de reloj transcurrido.
+D. Solo cuenta el trabajo de los procesos en segundo plano.
+
+**Respuesta correcta: B**
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
