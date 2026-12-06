@@ -111,11 +111,52 @@ En `V$SQL_WORKAREA`, la ordenación de un informe tiene `LAST_EXECUTION = "1 PAS
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
+
+Predicado en el plan real: `filter(TO_NUMBER("CODIGO_POSTAL")=:B1)`. Sale porque la columna `CODIGO_POSTAL` en `T6.PEDIDO` está definida como texto (VARCHAR2), pero la aplicación pasa la variable de enlace como tipo `NUMBER`. Para comparar ambos, Oracle aplica implícitamente la función `TO_NUMBER` sobre la **columna**, lo que invalida el índice `IX_T6_PED_CP` e inhabilita su uso, provocando un escaneo completo de tabla (`TABLE ACCESS FULL`) ([diagnosticar](lab7/evidencia/casos/20261206T193315Z_C07_diagnosticar.txt)).
+
 2. Lecturas y p95 de V1 y V2. ¿Por qué EXPLAIN PLAN no lo vio?
+
+- **V1:** 5,230 lecturas por ejecución (`GETS_EJEC`) y un p95 de latencia de 122.5 ms (con `TABLE ACCESS FULL`).
+- **V2:** 95 lecturas por ejecución y un p95 de 1.3 ms (usando `INDEX RANGE SCAN`).
+`EXPLAIN PLAN` no lo vio porque es una herramienta de predicción estática: no ejecuta la sentencia, no aplica *bind peeking* en ejecución y desconoce el tipo de dato real que envía la aplicación (tratando el parámetro genéricamente), por lo que asume tipos compatibles y predice erróneamente un índice que luego en caliente no se puede usar ([entender](lab7/evidencia/casos/20261206T193042Z_C07_entender.txt), [diagnosticar](lab7/evidencia/casos/20261206T193315Z_C07_diagnosticar.txt), [validar](lab7/evidencia/casos/20261206T193632Z_C07_validar.txt), [observar](lab7/evidencia/casos/20261206T193701Z_C07_observar.txt)).
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
+
+- **Antes (sin grupo de columnas):** Estimación (E-Rows) de 3 clientes frente a 56 filas reales (A-Rows).
+- **Después (con grupo de columnas):** Estimación (E-Rows) de 50 clientes frente a 56 filas reales (A-Rows).
+
+Se separan por primera vez en la línea 3 (`TABLE ACCESS BY INDEX ROWID BATCHED CLIENTE`), donde se aplica el filtro de comunidad sobre el resultado del índice de ciudad ([diagnosticar](lab7/evidencia/casos/20261206T194649Z_C08_diagnosticar.txt), [validar](lab7/evidencia/casos/20261206T195020Z_C08_validar.txt)).
+
 2. ¿Por qué el optimizador multiplicaba mal las dos selectividades?
+
+Porque asume que las columnas (`CIUDAD` y `COMUNIDAD`) son independientes entre sí y multiplica sus selectividades individuales, ignorando que están correlacionadas (una ciudad pertenece a una comunidad concreta, por lo que al filtrar por ambas el número real de clientes es 56). Al no saber que están correlacionadas, el optimizador subestimaba drásticamente. La solución fue crear estadísticas extendidas para el grupo de columnas `(CIUDAD, COMUNIDAD)` ([entender](lab7/evidencia/casos/20261206T194203Z_C08_entender.txt), [observar](lab7/evidencia/casos/20261206T195125Z_C08_observar.txt)).
+
+
+### PREGUNTAS TIPO EXAMEN
+
+#### D1. Conversión implícita de tipos de datos e índices
+
+EXPLAIN PLAN muestra INDEX RANGE SCAN, pero DISPLAY_CURSOR de la misma consulta muestra TABLE ACCESS FULL con `filter(TO_NUMBER("CODIGO_POSTAL")=:B1)`. ¿Cuál es la causa más probable?
+
+- A. Estadísticas obsoletas en la tabla.
+- B. La aplicación pasa un NUMBER contra una columna VARCHAR2 y Oracle convierte la columna.
+- C. El índice está UNUSABLE.
+- D. OPTIMIZER_MODE vale ALL_ROWS.
+
+**Respuesta correcta: B**
+
+#### D2. Estadísticas reales de ejecución y DISPLAY_CURSOR
+
+¿Qué dos acciones permiten ver las filas reales (A-Rows) de cada línea del plan? (Elige dos.)
+
+- A. Ejecutar la consulta con la sugerencia `GATHER_PLAN_STATISTICS`.
+- B. Usar `DISPLAY_CURSOR` con el formato `ALLSTATS LAST`.
+- C. Ejecutar `EXPLAIN PLAN FOR` antes de la consulta.
+- D. Usar `DBMS_XPLAN.DISPLAY` sobre PLAN_TABLE.
+
+**Respuestas correctas: A y B**
+
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.

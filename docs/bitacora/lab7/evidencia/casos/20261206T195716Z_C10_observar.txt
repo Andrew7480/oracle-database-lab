@@ -1,0 +1,23 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T19:57:16Z origen=t6/C10_observar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15465368
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF
+
+CHILD_NUMBER PLAN_HASH_VALUE EXECUTIONS  GETS_EJEC SENSIBLE CONSCIENTE
+------------ --------------- ---------- ---------- -------- ----------
+           0      1767728868          4       3511 Y        N
+           1      2571571058          2       5250 Y        Y
+
+2 rows selected.
+
+PL/SQL procedure successfully completed.
+
+== Lo que debes retener ==
+1. Bind peeking: en el hard parse Oracle MIRA el valor de la variable y elige el plan para ese valor.
+2. Con datos sesgados (histograma), el cursor es SENSIBLE; si el coste real cambia mucho, pasa a CONSCIENTE (ACS).
+3. Las primeras ejecuciones con el valor «malo» pagan el plan equivocado: ACS aprende, no adivina.
+4. Variante de examen: ¿por qué un informe va lento solo a veces? Mira los hijos en V$SQL y V$SQL_CS_STATISTICS.

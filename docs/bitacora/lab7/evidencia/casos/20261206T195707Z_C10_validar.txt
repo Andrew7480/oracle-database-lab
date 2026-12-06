@@ -1,0 +1,13 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T19:57:08Z origen=t6/C10_validar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15465291
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF FEEDBACK OFF
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+OK    La sentencia tiene 2 planes: uno para P y otro para C
+OK    Hay un hijo consciente del valor (IS_BIND_AWARE = Y)
