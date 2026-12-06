@@ -444,4 +444,9 @@ Tras un cambio nocturno, muchas consultas de una PDB cambiaron de plan a la vez.
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
+
+Para mí, el cambio con más mejora y poco riesgo fue corregir en C17 el tipo del parámetro de búsqueda: pasar de `NUMBER` a `VARCHAR2`, igual que la columna `CODIGO_POSTAL`. Así Oracle pudo usar el índice existente `IX_T6_PED_CP`, sin tener que crear otro índice ni cambiar los datos. La p95 bajó de 366.8 ms a 0.78 ms y las lecturas por ejecución, de 5,255 a 96; además, la carga pasó de 2,431 a 34,089 búsquedas. El cambio fue pequeño y se verificó con la misma carga y el SLO de menos de 20 ms ([diagnóstico y causa](lab7/evidencia/casos/20261206T204149Z_C17_diagnosticar.txt), [cambio](lab7/evidencia/casos/20261206T204245Z_C17_solucionar.txt), [validación](lab7/evidencia/casos/20261206T204501Z_C17_validar.txt)).
+
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+Elegí C02, el primer caso sin estrella de la lista: la carga de pedidos esperaba en `log file sync` porque hacía un `COMMIT` por cada fila. Al cambiar a `COMMIT` cada 1,000 filas, las esperas bajaron de 20,000 a 20 y el tiempo de la carga pasó de 54,570 ms a 330 ms; ambas modalidades guardaron las 20,000 filas. Aprendí que conviene ajustar el tamaño de la transacción al trabajo del negocio: confirmar cada fila añade muchas esperas, pero confirmar por lotes reduce ese coste sin usar `NOWAIT` ni renunciar a la confirmación durable ([medición inicial](lab7/evidencia/casos/20261206T174340Z_C02_entender.txt), [diagnóstico](lab7/evidencia/casos/20261206T174431Z_C02_diagnosticar.txt), [solución](lab7/evidencia/casos/20261206T174614Z_C02_solucionar.txt), [validación](lab7/evidencia/casos/20261206T174631Z_C02_validar.txt), [observación](lab7/evidencia/casos/20261206T174746Z_C02_observar.txt)).

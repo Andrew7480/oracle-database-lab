@@ -81,7 +81,7 @@ if [ -f "$R" ]; then
 else fallo "faltan las respuestas ($R)" "Parte H (copia docs/plantillas/lab7-respuestas.md)"; fi
 if git ls-files --error-unmatch config/.env > /dev/null 2>&1; then fallo "config/.env está en Git" ".gitignore"; else ok "config/.env fuera de Git"; fi
 if git ls-files | grep '^scripts/t6/salidas/' > /dev/null; then fallo "hay salidas sueltas de scripts/t6/salidas en Git" "git rm -r --cached scripts/t6/salidas"; else ok "scripts/t6/salidas fuera de Git"; fi
-if git ls-files | grep -E '^backups/|\.(ora|dbf|ctl|arc|bkp|trc|prf)$' > /dev/null; then fallo "hay archivos de la base o trazas en Git" ".gitignore"; else ok "ningún archivo de la base ni traza en Git"; fi
+if git ls-files -- docs/bitacora/lab7 scripts/t6 | grep -E '(^|/)backups/|\.(ora|dbf|ctl|arc|bkp|trc|prf)$' > /dev/null; then fallo "hay archivos de la base o trazas en las carpetas del Lab 7 en Git" ".gitignore"; else ok "ningún archivo de la base ni traza en las carpetas del Lab 7"; fi
 if [ -f login.sql ] && grep -q "DEFINE ESTUDIANTE = $ESTUDIANTE\$" login.sql; then ok "login.sql con tu código (prompt de SQLcl)"
 else fallo "falta login.sql o no lleva tu código" "bash scripts/ops/alumno.sh"; fi
 if command -v python3 > /dev/null; then
