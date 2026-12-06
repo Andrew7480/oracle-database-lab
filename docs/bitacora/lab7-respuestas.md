@@ -41,10 +41,10 @@ Los productos se aproximan a las sesiones de cada tanda, así que las medidas co
 
 Un servidor con `CPU_COUNT = 2` muestra en hora punta 7,8 sesiones activas medias, y el 74 % de las muestras de ASH están en `resmgr:cpu quantum`. El equipo de la aplicación propone subir el pool de 8 a 16 conexiones. ¿Qué es lo más probable?
 
-A. El throughput se duplicará.
-B. El throughput apenas cambiará y la latencia de cada llamada aumentará.
-C. Desaparecerán las esperas de `resmgr:cpu quantum`.
-D. Bajará el DB time total.
+- A. El throughput se duplicará.
+- B. El throughput apenas cambiará y la latencia de cada llamada aumentará.
+- C. Desaparecerán las esperas de `resmgr:cpu quantum`.
+- D. Bajará el DB time total.
 
 **Respuesta correcta: B**
 
@@ -52,20 +52,62 @@ D. Bajará el DB time total.
 
 ¿Qué afirmación sobre DB time es correcta?
 
-A. Incluye el tiempo que las sesiones pasan en esperas ociosas (`SQL*Net message from client`).
-B. Es el tiempo de CPU más el tiempo de espera no ociosa de las sesiones de primer plano.
-C. No puede ser mayor que el tiempo de reloj transcurrido.
-D. Solo cuenta el trabajo de los procesos en segundo plano.
+- A. Incluye el tiempo que las sesiones pasan en esperas ociosas (`SQL*Net message from client`).
+- B. Es el tiempo de CPU más el tiempo de espera no ociosa de las sesiones de primer plano.
+- C. No puede ser mayor que el tiempo de reloj transcurrido.
+- D. Solo cuenta el trabajo de los procesos en segundo plano.
 
 **Respuesta correcta: B**
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
+
+Para 5 000 llamadas de consulta de clientes (con literales), el 85 % del tiempo total (5 420 ms de 6 380 ms) se gastó en análisis completo (hard parse). Al aplicar `CURSOR_SHARING = FORCE` como parche de emergencia mientras la aplicación no se puede modificar hasta el próximo despliegue, Oracle sustituye el literal por `:"SYS_B_0"`, reduciendo el tiempo a 620 ms y los hard parses de 5 047 a 22. Alivia enormemente la carga, pero sigue tardando el doble que la cura definitiva con variables de enlace (`BIND`: 290 ms y 32 hard parses) por el sobrecoste de reescribir cada consulta:
+
+| Modo | Llamadas | Hard Parses | Tiempo Total (ms) | ms / ficha |
+| :--- | ---: | ---: | ---: | ---: |
+| **LITERAL** | 5 000 | 5 047 | 6 380 | 1.276 |
+| **FORCE** | 5 000 | 22 | 620 | 0.124 |
+| **BIND** | 5 000 | 32 | 290 | 0.058 |
+
+([entender](lab7/evidencia/casos/20261206T180710Z_C03_entender.txt), [diagnosticar](lab7/evidencia/casos/20261206T181205Z_C03_diagnosticar.txt), [solucionar](lab7/evidencia/casos/20261206T181458Z_C03_solucionar.txt), [observar](lab7/evidencia/casos/20261206T181702Z_C03_observar.txt)).
+
 2. ¿Por qué FORCE es un puente y no la solución? ¿Qué ve el DBA en V$SQL que lo delata (FORCE_MATCHING_SIGNATURE)?
+
+`FORCE` es un parche de emergencia (por sesión, servicio o PDB) para cuando la aplicación no se puede cambiar inmediatamente. No es la solución porque reemplaza *todos* los literales indiscriminadamente, incluyendo aquellos que dan información clave de selectividad al optimizador, además de mantener el sobrecoste de reescritura. La cura real son las variables de enlace en el código. El DBA en `V$SQL` lo delata al encontrar cientos de `SQL_ID` distintos ejecutados 1 sola vez (808 cursores en la Shared Pool) compartiendo exactamente la misma `FORCE_MATCHING_SIGNATURE` (`14573098645096361820`) ([diagnosticar](lab7/evidencia/casos/20261206T181205Z_C03_diagnosticar.txt), [observar](lab7/evidencia/casos/20261206T181702Z_C03_observar.txt)).
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
+
+Antes (LEGADO), con el disparador activo, el informe de 1 000 000 filas tardó 3,950 ms, con pasada `1 PASS` y 5,456 bloques de TEMP escritos/leídos (~42.6 MB). Después (AUTO_COMPLETO), sin el disparador, tardó 1,600 ms, con pasada `OPTIMAL` (en memoria) y 0 bloques de TEMP. El disparador de logon interceptaba la conexión y obligaba a usarse en modo manual configurado para usar solo 1 MB (`sort_area_size = 1048576`) cuando la ordenación necesitaba ~48 MB; por eso se desbordaba masivamente a TEMP y duraba más ([provocar](lab7/evidencia/casos/20261206T185324Z_C04_provocar.txt), [diagnosticar](lab7/evidencia/casos/20261206T185850Z_C04_diagnosticar.txt), [solucionar](lab7/evidencia/casos/20261206T190714Z_C04_solucionar.txt)).
+
 2. ¿Por qué el TOP 100 cabe en memoria y el informe completo no?
+
+Porque encontramos que tanto la solución del disparador como de mejorar la consulta son complementarias: no necesitamos todas las líneas sino las 100 primeras, por eso es la solución más adecuada. El informe completo requiere ordenar 1 000 000 filas (~48 MB óptimo), mientras que el informe con `TOP 100` utiliza un operador `SORT ORDER BY STOPKEY` que mantiene en memoria únicamente los 100 registros solicitados mediante un heap de tamaño fijo, requiriendo mínimos KB, 0 bloques de TEMP y reduciendo el tiempo a 210 ms ([solucionar](lab7/evidencia/casos/20261206T190714Z_C04_solucionar.txt), [observar](lab7/evidencia/casos/20261206T191032Z_C04_observar.txt)).
+
+### PREGUNTAS TIPO EXAMEN
+
+#### C1. Variables de enlace y FORCE_MATCHING_SIGNATURE
+
+V$SQL tiene miles de sentencias con la misma `FORCE_MATCHING_SIGNATURE`, cada una ejecutada una sola vez. ¿Cuál es la solución definitiva?
+
+- A. Aumentar `SHARED_POOL_SIZE`.
+- B. Fijar `CURSOR_SHARING = FORCE` en el SPFILE para siempre.
+- C. Modificar la aplicación para que use variables de enlace.
+- D. Vaciar la shared pool cada hora.
+
+**Respuesta correcta: C**
+
+#### C2. V$SQL_WORKAREA y TEMP
+
+En `V$SQL_WORKAREA`, la ordenación de un informe tiene `LAST_EXECUTION = "1 PASS"`. ¿Qué significa?
+
+- A. La ordenación se hizo entera en memoria.
+- B. Los datos se escribieron en TEMP y se leyeron una vez para terminar.
+- C. La ordenación falló por falta de TEMP.
+- D. La ordenación tuvo que leer TEMP varias veces.
+
+**Respuesta correcta: B**
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
