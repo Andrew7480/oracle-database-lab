@@ -1,0 +1,13 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T19:57:57Z origen=t6/C11_validar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15465461
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF FEEDBACK OFF
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+OK    El plan adaptativo quedó resuelto en la primera ejecución
+OK    Parámetro optimizer_adaptive_plans = TRUE

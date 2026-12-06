@@ -1,0 +1,13 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T19:22:28Z origen=t6/C05_validar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15461949
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF FEEDBACK OFF
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+OK    El informe sin sugerencia usa HASH JOIN
+OK    Lecturas lógicas: 6676 frente a 646396 con la sugerencia

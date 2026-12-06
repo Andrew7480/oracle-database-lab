@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T22:18:07Z origen=t6/INC-607_verificar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15562925
+== INC-607 · verificar · alumno E008 · semilla 8
+OK    Incidente INC-607 roto para E008 (semilla 8) el 2026-12-06 21:58 · línea base FIXED de recorrido completo; cliente de prueba 1776
+OK    No queda ninguna línea base FIXED activa para el historial
+OK    El historial del cliente 1776 usa un índice por ID_CLIENTE
+OK    Lecturas por historial (media de 3, incluye el primer análisis; el recorrido completo pasa de 5 000): 15

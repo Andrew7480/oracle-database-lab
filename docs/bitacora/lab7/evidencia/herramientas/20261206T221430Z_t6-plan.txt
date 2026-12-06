@@ -1,0 +1,35 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T22:14:30Z origen=t6/plan
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15562777
+== 1 · Hijos del cursor b6zv35dsft1cs ==
+
+      HIJO  PLAN_HASH       EJEC    MS_EJEC  GETS_EJEC BSEN BAWR
+---------- ---------- ---------- ---------- ---------- ---- ----
+BASELINE
+--------------------------------------------------------------------------------------------------------------------------------
+         0  903671040          1       24.8          6 N    N
+
+== 2 · Plan real (ALLSTATS LAST) con predicados y variables de enlace observadas ==
+
+PLAN_TABLE_OUTPUT
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+SQL_ID  b6zv35dsft1cs, child number 0
+-------------------------------------
+SELECT sql_id FROM v$sql WHERE sql_text LIKE '%t6_inc607_historial%'
+
+Plan hash value: 903671040
+
+--------------------------------------------------------------------
+| Id  | Operation        | Name              | E-Rows | Cost (%CPU)|
+--------------------------------------------------------------------
+|   0 | SELECT STATEMENT |                   |        |     1 (100)|
+|*  1 |  FIXED TABLE FULL| X$KGLCURSOR_CHILD |      1 |     0   (0)|
+--------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   1 - filter((INTERNAL_FUNCTION("CON_ID") AND "KGLNAOBJ" LIKE
+              '%t6_inc607_historial%' AND "INST_ID"=USERENV('INSTANCE')))
+
+== 3 · Historia del plan en AWR (si la sentencia llegó a una instantánea) ==
+-- ¿Dos plan_hash distintos para el mismo SQL_ID? El plan ha cambiado: playbook PB-3.

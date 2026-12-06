@@ -1,0 +1,43 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T19:21:32Z origen=t6/C05_diagnosticar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15461906
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF SERVEROUTPUT OFF LINESIZE 170
+
+PLAN_TABLE_OUTPUT
+------------------------------------------------------------------------------------------------------------------------------------------------------
+SQL_ID  bnag9ywujxy3q, child number 0
+-------------------------------------
+SELECT /*+ GATHER_PLAN_STATISTICS LEADING(c p) USE_NL(p) INDEX(p
+ix_t6_ped_cliente) t6_c05_nl */ c.id_cliente, SUM(p.importe) AS total
+FROM t6.cliente c JOIN t6.pedido p ON p.id_cliente = c.id_cliente WHERE
+c.pais = 'ES' GROUP BY c.id_cliente
+
+Plan hash value: 1824502428
+
+-----------------------------------------------------------------------------------------------------------------------
+| Id  | Operation                      | Name              | Starts | E-Rows | A-Rows |   A-Time   | Buffers | Reads  |
+-----------------------------------------------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT               |                   |      1 |        |  60115 |00:00:02.49 |     646K|      8 |
+|   1 |  SORT GROUP BY NOSORT          |                   |      1 |   2500 |  60115 |00:00:02.49 |     646K|      8 |
+|   2 |   NESTED LOOPS                 |                   |      1 |  24798 |    601K|00:00:02.78 |     646K|      8 |
+|   3 |    NESTED LOOPS                |                   |      1 |  25000 |    601K|00:00:00.81 |   45357 |      8 |
+|*  4 |     TABLE ACCESS BY INDEX ROWID| CLIENTE           |      1 |   2500 |  60117 |00:00:00.21 |    9584 |      0 |
+|   5 |      INDEX FULL SCAN           | PK_T6_CLIENTE     |      1 |    100K|    100K|00:00:00.03 |    4206 |      0 |
+|*  6 |     INDEX RANGE SCAN           | IX_T6_PED_CLIENTE |  60117 |     10 |    601K|00:00:00.38 |   35773 |      8 |
+|   7 |    TABLE ACCESS BY INDEX ROWID | PEDIDO            |    601K|     10 |    601K|00:00:01.66 |     600K|      0 |
+-----------------------------------------------------------------------------------------------------------------------
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   4 - filter("C"."PAIS"='ES')
+   6 - access("P"."ID_CLIENTE"="C"."ID_CLIENTE")
+
+28 rows selected.
+
+-- Lectura: la parte interna del NESTED LOOPS se repite UNA VEZ POR CLIENTE de España (Starts ≈ 60 000).
+-- Bucles anidados = pocas filas de entrada. Con el 60 % de los clientes, el método correcto es HASH JOIN.

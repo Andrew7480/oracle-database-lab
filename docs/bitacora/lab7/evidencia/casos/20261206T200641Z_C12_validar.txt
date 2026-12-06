@@ -1,0 +1,14 @@
+== EVIDENCIA alumno=E008 hora=2026-12-06T20:06:41Z origen=t6/C12_validar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-06T15:54:43 scn=15510644
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF FEEDBACK OFF
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+OK    Estadísticas de CARRITO al día: 200100 filas (reales 200100), STALE = NO
+OK    Lecturas lógicas del informe: 5923 frente a 212407
+OK    El informe usa ahora HASH JOIN
