@@ -125,19 +125,63 @@ Alargar la transacción obliga a mantener la foto inicial congelada en el Undo (
 
 ## Parte C · C05 · ORA-01555
 1. Tamaño del undo, AUTOEXTENSIBLE, UNDO_RETENTION y a qué segundo falló el informe. ¿Qué dicen MAXQUERYLEN y SSOLDERRCNT de V$UNDOSTAT?
+
+- **Configuración inicial:** Tamaño de Undo **10 MB** (en `UNDO_L8`), `AUTOEXTENSIBLE = NO` y `UNDO_RETENTION = 900` s. El informe falló al sobrescribirse el Undo consumido por los 200 lotes con `COMMIT` simultáneos.
+- **V$UNDOSTAT:** `MAXQUERYLEN` indica la duración en segundos de la consulta más larga en la franja de 10 minutos. `SSOLDERRCNT` contabiliza el número total de errores `ORA-01555` (*snapshot too old*) ocurridos durante dicho intervalo ([provocar](lab8/evidencia/casos/20261220T072114Z_C05_provocar.txt), [diagnosticar](lab8/evidencia/casos/20261220T072302Z_C05_diagnosticar.txt)).
+
 2. ¿Quién sufre el error y quién lo provoca? ¿Por qué RETENTION GUARANTEE no es gratis?
+
+- **Quién sufre / quién provoca:** El error lo sufre el **LECTOR** (el informe largo que intenta leer una foto consistente histórica), y lo provocan los **ESCRITORES** que realizan DMLs con `COMMIT` en lotes muy frecuentes, liberando sus bloques de Undo para ser sobrescritos.
+- **`RETENTION GUARANTEE` no es gratis:** Porque sacrificamos la escritura a favor de la lectura. Al prohibir que Oracle sobrescriba bloques de Undo no expirados, si el espacio de Undo se llena, las escrituras nuevas (DML) fallarán con **`ORA-30036`** (sin espacio en Undo) para proteger la lectura consistente ([solucionar](lab8/evidencia/casos/20261220T072404Z_C05_solucionar.txt), [validar](lab8/evidencia/casos/20261220T072542Z_C05_validar.txt), [observar](lab8/evidencia/casos/20261220T072607Z_C05_observar.txt)).
 
 ## Parte C · C06 · ORA-30036
 1. Bloques y MB de undo que necesitaba la carga (USED_UBLK) y tamaño del undo cuando falló.
+
+La carga masiva de 200,000 filas en `MOVIMIENTO` requería **5,651 bloques de Undo** (`USED_UBLK`), equivalentes a **44.1 MB** de espacio. Cuando falló, el tablespace de Undo (`UNDO_L8`) tenía un tamaño de solo **10 MB** de tamaño fijo (`AUTOEXTENSIBLE = NO`), lanzando el error **`ORA-30036: unable to extend segment`** e incrementando `NOSPACEERRCNT = 1` en `V$UNDOSTAT` ([provocar](lab8/evidencia/casos/20261220T073341Z_C06_provocar.txt), [diagnosticar](lab8/evidencia/casos/20261220T073601Z_C06_diagnosticar.txt), [validar](lab8/evidencia/casos/20261220T073749Z_C06_validar.txt)).
+
 2. ¿Qué pasaría con la atomicidad si partieras la carga en lotes con COMMIT? ¿Cuándo lo aceptarías?
+
+Se **perdería la atomicidad**: si la carga falla a mitad de proceso, los lotes confirmados previamente con `COMMIT` quedarán guardados en la base de datos sin posibilidad de hacer un `ROLLBACK` total, dejando los datos en un estado inconsistente a medias. Además, realizar `COMMIT` frecuentes acelera la expiración del Undo y puede provocar errores `ORA-01555` a las consultas de lectura en paralelo. Solo se aceptaría en procesos idempotentes independientes con punto de control para reanudar el procesamiento ([entender](lab8/evidencia/casos/20261220T073454Z_C06_entender.txt), [observar](lab8/evidencia/casos/20261220T073809Z_C06_observar.txt)).
 
 ## Parte C · C12 · Recuperación de la instancia
 1. ¿Qué valores tenían las cuentas 1 y 2 tras la caída y por qué una sobrevive y la otra no? Copia las líneas del alert log que lo prueban.
+
+- **Cuenta 1:** **1 111 €** (sobrevivió la modificación).
+- **Cuenta 2:** **1 000 €** (se deshizo la modificación no confirmada).
+
+La cuenta 1 sobrevive por durabilidad (D de ACID) porque ejecutó `COMMIT` y el proceso `LGWR` escribió sus vectores de Redo en disco antes del colapso de la instancia. La cuenta 2 no sobrevive por atomicidad (A de ACID), ya que su transacción estaba abierta sin confirmar y la recuperación de la caídala deshace de forma automática.
+
+Líneas del Alert Log que lo prueban:
+```text
+Crash Recovery excluding pdb 2 which was cleanly closed.
+Started redo application at
+Completed redo application of 0.70MB
+Completed crash recovery at
+```
+
+([provocar](lab8/evidencia/casos/20261220T074338Z_C12_provocar.txt), [solucionar](lab8/evidencia/casos/20261220T074554Z_C12_solucionar.txt), [validar](lab8/evidencia/casos/20261220T074622Z_C12_validar.txt)).
+
 2. ¿Qué parte hace el roll forward (redo) y qué parte el rollback (undo)? ¿Por qué no hubo que restaurar nada?
+
+- **Roll Forward (Redo):** Aplica todos los registros de Redo Log desde el último checkpoint para rehacer en memoria/disco todas las modificaciones hasta el segundo exacto de la caída (tanto de transacciones confirmadas como no confirmadas).
+- **Rollback (Undo):** Una vez rehecho el trabajo y abierta la base de datos, utiliza los segmentos de Undo para revertir y deshacer todas las transacciones que quedaron abiertas sin `COMMIT`.
+
+No hubo que restaurar nada (sin copias de seguridad de RMAN) porque los ficheros de datos y Redo Logs en disco están intactos (sin daño físico); un simple `STARTUP` ejecuta la recuperación automática de instancia (*Crash Recovery*) ([solucionar](lab8/evidencia/casos/20261220T074554Z_C12_solucionar.txt), [observar](lab8/evidencia/casos/20261220T074645Z_C12_observar.txt)).
 
 ## Parte C · C15 · Flashback, undo temporal y cambio de undo
 1. SCN anotado, filas de la cuenta 77 antes del borrado, después y recuperadas con AS OF SCN. ¿Hasta cuándo habrías podido recuperarlas?
+
+- **SCN anotado:** `18638331`.
+- **Filas de la cuenta 77:** 20 antes del borrado, 0 después del `DELETE` y **20 filas** recuperadas con éxito mediante `SELECT ... AS OF SCN 18638331`.
+
+Se habrían podido recuperar mientras la imagen previa en el Undo se mantuviera sin sobrescribirse, garantizado durante los **900 segundos** (15 min) fijados por `UNDO_RETENTION` ([provocar](lab8/evidencia/casos/20261220T075109Z_C15_provocar.txt), [diagnosticar](lab8/evidencia/casos/20261220T075409Z_C15_diagnosticar.txt), [solucionar](lab8/evidencia/casos/20261220T075444Z_C15_solucionar.txt), [validar](lab8/evidencia/casos/20261220T075522Z_C15_validar.txt)).
+
 2. Redo generado por la carga en la tabla temporal con TEMP_UNDO_ENABLED = FALSE y = TRUE. Al cambiar UNDO_TABLESPACE, ¿qué estado tenían los segmentos del undo antiguo y del nuevo?
+
+- **Redo generado por la carga temporal:**
+  - Con `TEMP_UNDO_ENABLED = FALSE`: **124,776 bytes**.
+  - Con `TEMP_UNDO_ENABLED = TRUE`: solo **280 bytes** (el undo de las tablas temporales se redirige a TEMP, reduciendo drásticamente el Redo).
+- **Estado de segmentos al cambiar `UNDO_TABLESPACE`:** El tablespace de undo antiguo (`UNDOTBS1`) pasó a estado **`OFFLINE`** (o `PENDING OFFLINE`), mientras que los segmentos del tablespace nuevo (`UNDO_L8B`) pasaron a estar **`ONLINE`** ([diagnosticar](lab8/evidencia/casos/20261220T075409Z_C15_diagnosticar.txt), [observar](lab8/evidencia/casos/20261220T075546Z_C15_observar.txt)).
 
 ## Parte D · Incidente 1 · INC-8NN
 - **Síntoma (con números):**
