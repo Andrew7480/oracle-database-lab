@@ -287,4 +287,9 @@ Se habrían podido recuperar mientras la imagen previa en el Undo se mantuviera 
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
+
+Los casos relacionados con **concurrencia y bloqueos** (como C01 - sesión bloqueadora, C02 - interbloqueo y C04 - actualización perdida) son los que más se parecen a situaciones de entornos reales o prácticas de desarrollo. Son especialmente relevantes porque en su mayoría no se tratan de fallos de código o de sintaxis, sino de problemas de **diseño y gestión de transacciones**. Ahora comprendería la importancia fundamental del control de concurrencia: evitaría dejar transacciones abiertas durante el tiempo de reflexión del usuario, usaría bloqueos pesimistas (`SELECT ... FOR UPDATE`), operaciones atómicas o parámetros de prevención automática como `MAX_IDLE_BLOCKER_TIME = 5` para salvaguardar la operatividad del sistema.
+
 2. Un caso sin ★ (C07, C08, C10 o C11) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+No he realizado ninguno de los casos opcionales sin estrella (C07, C08, C10 o C11) por falta de tiempo en este laboratorio, priorizando completar al 100% todos los casos evaluables ★ y la resolución completa de los dos incidentes asignados (INC-801 e INC-804).
