@@ -183,21 +183,107 @@ Se habrían podido recuperar mientras la imagen previa en el Undo se mantuviera 
   - Con `TEMP_UNDO_ENABLED = TRUE`: solo **280 bytes** (el undo de las tablas temporales se redirige a TEMP, reduciendo drásticamente el Redo).
 - **Estado de segmentos al cambiar `UNDO_TABLESPACE`:** El tablespace de undo antiguo (`UNDOTBS1`) pasó a estado **`OFFLINE`** (o `PENDING OFFLINE`), mientras que los segmentos del tablespace nuevo (`UNDO_L8B`) pasaron a estar **`ONLINE`** ([diagnosticar](lab8/evidencia/casos/20261220T075409Z_C15_diagnosticar.txt), [observar](lab8/evidencia/casos/20261220T075546Z_C15_observar.txt)).
 
-## Parte D · Incidente 1 · INC-8NN
-- **Síntoma (con números):**
-- **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+## Parte D · Incidente 1 · INC-801
+> **Ticket / Síntoma inicial (`incidente8 INC-801 pistas`):**
+> **Ticket (Banca, prioridad alta):** «Desde las 11:00 ninguna transferencia de la cuenta 114 termina. La pantalla se queda con el reloj de arena. El resto de cuentas va bien. Un compañero dejó abierta la pantalla de ajustes de esa cuenta antes de irse a una reunión.»
 
-## Parte D · Incidente 2 · INC-8NN
-- **Síntoma (con números):**
+> **Guía de resolución paso a paso (Playbook PB-8 A · Caso C01):**
+> 
+> 1. **Romper (generar avería):**
+>    ```bash
+>    incidente8 INC-801 romper
+>    ```
+> 2. **Ver pistas (leer ticket):**
+>    ```bash
+>    incidente8 INC-801 pistas
+>    ```
+> 3. **Verificación inicial (esperado FALLO):**
+>    ```bash
+>    incidente8 INC-801 verificar
+>    ```
+> 4. **Diagnosticar (Playbook PB-8 A):**
+>    - Herramientas: `t8 bloqueos`, `t8 locks`, `t8 sesiones`
+> 5. **Solucionar:**
+>    - Aplicar el arreglo mínimo en Terminal 2 (`t8 matar SID` / `max_idle_blocker_time`).
+> 6. **Verificar final (esperado OK):**
+>    ```bash
+>    incidente8 INC-801 verificar
+>    ```
+
+- **Síntoma (con números):** Las transferencias sobre la **cuenta 114** se quedan colgadas sin terminar desde media mañana. Hay **3 sesiones activas esperando** un bloqueo de fila en el evento `enq: TX - row lock contention` y el saldo de la cuenta se mantiene atascado en 1 000 € en lugar de los 1 015 € esperados ([romper](lab8/evidencia/incidentes/20261220T081201Z_INC-801_romper.txt), [verificación inicial - FALLO](lab8/evidencia/incidentes/20261220T081302Z_INC-801_verificar.txt)).
 - **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
+  - *Paso 0 (Clasificar el síntoma):* El síntoma «Las transferencias no terminan» (reloj de arena sin error) nos encamina al **Apartado A (Alguien espera)**.
+  - *Herramientas ejecutadas:* Ejecutamos **`t8 bloqueos`**. El árbol de bloqueos reveló que la raíz bloqueadora era la sesión SID **`64,48311`** (usuario `U8`, acción `pantalla`), en estado **`INACTIVE`** tras 414 segundos inactiva. Mantenía retenidas las 3 sesiones activas (SIDs 61, 216 y 221) esperando en `enq: TX - row lock contention` sobre el objeto `CUENTA`.
+- **Causa raíz:** Una sesión de usuario (`pantalla`) realizó un `UPDATE` sobre la cuenta 114 y quedó en estado `INACTIVE` sin confirmar (`COMMIT`) ni revertir (`ROLLBACK`). Al estar `MAX_IDLE_BLOCKER_TIME = 0`, la base de datos no liberó la sesión inactiva y paralizó las transferencias concurrentes.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Se ejecutó en SQL*Plus / `FREEPDB1` la orden de finalización inmediata:
+  ```sql
+  ALTER SYSTEM KILL SESSION '64,48311' IMMEDIATE;
+  ```
+  *Por qué ese:* Elimina la sesión inactiva bloqueadora, revierte su transacción no confirmada y libera la fila de la cuenta 114, permitiendo que las 3 transferencias en espera procesen y confirmen el saldo a 1 015 €.
+- **Verificación (archivo de evidencia con todo OK):** 
+  - Inicial ([verificación inicial - FALLO](lab8/evidencia/incidentes/20261220T081302Z_INC-801_verificar.txt)): 3 sesiones colgadas en `enq: TX`, saldo 1000 € y prevención inactiva.
+  - Final ([verificación final - OK](lab8/evidencia/incidentes/20261220T082041Z_INC-801_verificar.txt)): todas las comprobaciones devuelven `OK` (0 sesiones esperando, saldo en 1015 € y prevención activa con `MAX_IDLE_BLOCKER_TIME = 5`).
 - **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+  Se activó el parámetro de prevención automática de inactivos en 26ai:
+  ```sql
+  ALTER SYSTEM SET max_idle_blocker_time = 5;
+  ```
+  *Precio que aceptas:* Se acepta que si un usuario abandona su pantalla con una transacción abierta sin confirmar durante más de 5 minutos, la base de datos terminará su sesión y deshará sus cambios sin guardar, priorizando la operatividad del resto de los usuarios.
+
+## Parte D · Incidente 2 · INC-804
+> **Ticket / Síntoma inicial (`incidente8 INC-804 pistas`):**
+> **Ticket (Contabilidad, prioridad alta):** «Desde que sistemas "optimizó" la base de datos, el informe de cierre falla con ORA-01555 mientras los lotes de movimientos están en marcha. Los informes de cierre duran hasta 34 minutos.»
+
+> **Guía de resolución paso a paso (Playbook PB-8 E · Caso C05):**
+> 
+> 1. **Romper (generar avería):**
+>    ```bash
+>    incidente8 INC-804 romper
+>    ```
+> 2. **Ver pistas (leer ticket):**
+>    ```bash
+>    incidente8 INC-804 pistas
+>    ```
+> 3. **Verificación inicial (esperado FALLO):**
+>    ```bash
+>    incidente8 INC-804 verificar
+>    ```
+> 4. **Diagnosticar (Playbook PB-8 E):**
+>    - Herramientas: `t8 undo`, `t8 parametros`, `V$UNDOSTAT`
+> 5. **Solucionar:**
+>    - Ajustar tamaño del tablespace de Undo o retención (`undo_retention` / AUTOEXTEND).
+> 6. **Verificar final (esperado OK):**
+>    ```bash
+>    incidente8 INC-804 verificar
+>    ```
+
+- **Síntoma (con números):** El informe de cierre falla con `ORA-01555: snapshot too old` tras 1 fila procesada. Los informes duran hasta 34 minutos (**2 040 segundos**), pero `UNDO_RETENTION` está configurado en solo **300 segundos** (5 min) y el tablespace de Undo de la PDB (`UNDO_L8`) tiene un tamaño fijo de 10 MB sin autoextensión (`AUTOEXTENSIBLE = NO`) ([romper](lab8/evidencia/incidentes/20261220T082422Z_INC-804_romper.txt), [verificación inicial - FALLO](lab8/evidencia/incidentes/20261220T082554Z_INC-804_verificar.txt)).
+- **Pasos del PB-8 seguidos (herramientas y vistas):**
+  - *Paso 0 (Clasificar el síntoma):* El error `ORA-01555` se clasifica en el **Apartado E (El lector)**.
+  - *Herramientas ejecutadas:*
+    - **`t8 undo`**: Confirmó `undo_tablespace = UNDO_L8` de 10 MB (`AUTOEXTENSIBLE = NO`) y en `V$UNDOSTAT` (franja 08:15-08:25) registró **`ORA_01555 = 1`** con 6 449 bloques consumidos.
+    - **`t8 parametros`**: Confirmó `undo_retention = 300` segundos (5 minutos) y `undo_tablespace = UNDO_L8`, insuficiente frente a los 2 040 segundos del informe.
+- **Causa raíz:** `UNDO_RETENTION` está configurado en solo 300 segundos mientras que los informes duran hasta 34 minutos (2 040 s). Al tener el tablespace de Undo un tamaño fijo de 10 MB sin autoextensión (`AUTOEXTENSIBLE = NO`), las transacciones de escritura masivas concurrentes sobrescriben los bloques de Undo antes de que el informe de lectura consistente finalice, provocando la falla con `ORA-01555`.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Se ejecutaron en SQL*Plus / `FREEPDB1` las órdenes para habilitar la autoextensión del datafile de Undo y fijar la retención por encima del tiempo del informe:
+  ```sql
+  ALTER SYSTEM SET undo_retention = 2400;
+
+  DECLARE v VARCHAR2(400);
+  BEGIN
+    FOR f IN (SELECT file_name FROM dba_data_files WHERE tablespace_name = (SELECT UPPER(value) FROM v$parameter WHERE name = 'undo_tablespace')) LOOP
+      v := 'ALTER DATABASE DATAFILE ''' || f.file_name || ''' AUTOEXTEND ON NEXT 50M MAXSIZE 2G';
+      EXECUTE IMMEDIATE v;
+    END LOOP;
+  END;
+  /
+  ```
+  *Por qué ese:* Garantiza que `undo_retention` (2400 s) cubra holgadamente la duración del informe (2040 s) y que el tablespace de Undo de la PDB tenga espacio autoextensible para crecer sin que los escritores sobrescriban los bloques no expirados.
+- **Verificación (archivo de evidencia con todo OK):** 
+  - Inicial ([verificación inicial - FALLO](lab8/evidencia/incidentes/20261220T082554Z_INC-804_verificar.txt)): fallaba con `ORA-01555`, `UNDO_RETENTION = 300` s y `AUTOEXTENSIBLE = NO`.
+  - Final ([verificación final - OK](lab8/evidencia/incidentes/20261220T082955Z_INC-804_verificar.txt)): todas las comprobaciones devuelven `OK` (el informe lee 200,000 filas sin fallar con los lotes en marcha, `UNDO_RETENTION = 2400` s y Undo autoextensible).
+- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+  Ajustar `UNDO_RETENTION` por encima de la consulta más larga (`MAXQUERYLEN` en `V$UNDOSTAT`) y mantener el tablespace de Undo autoextensible.
+  *Precio que aceptas:* Se acepta reservar mayor espacio en disco en la PDB para el tablespace de Undo con el objetivo de proteger las lecturas consistentes de larga duración.
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
