@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E014 hora=2026-12-20T08:13:02Z origen=t8/INC-801_verificar
+== EVIDENCIA contenedor=1fccc756967a dbid=1509902213 arranque=2026-12-20T07:45:50 scn=18640865
+== INC-801 · verificar · alumno E014 · semilla 14
+OK    Incidente INC-801 roto para E014 (semilla 14) el 2026-12-20 08:12 · cuenta 114
+FALLO sesiones esperando un bloqueo de fila (enq: TX): hay '3', se esperaba '0'
+FALLO las tres transferencias de la cuenta 114 confirmadas (saldo 1000 + 15): hay '1000', se esperaba '1015'
+FALLO falta la prevención: MAX_IDLE_BLOCKER_TIME entre 1 y 30 minutos (ahora 0)
